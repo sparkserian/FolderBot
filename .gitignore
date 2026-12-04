@@ -9,3 +9,4 @@ npm-debug.log*
 
 # Installer binaries dropped into the project root for inspection
 *.exe
+.DS_Store
