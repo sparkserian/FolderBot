@@ -104,17 +104,22 @@ export function SettingsPage() {
 function AutomationSection({ settings }: { settings: AppSettings }) {
   const missing = !settings.automationInboxDirectory
     ? "Choose an inbox first."
-    : !(settings.automationSourceLibraryDirectory && settings.automationMirrorLibraryDirectory) &&
-        !(settings.automationMovieSourceDirectory && settings.automationMovieMirrorDirectory)
-      ? "Choose both TV libraries, both movie libraries, or all four."
+    : !settings.automationSourceLibraryDirectory && !settings.automationMovieSourceDirectory
+      ? "Choose a TV library, a movie library, or both."
       : "";
+  const mirrored = Boolean(settings.automationMirrorLibraryDirectory || settings.automationMovieMirrorDirectory);
 
   return (
     <Section title="Automatic filing" id="settings-automation">
       <SettingsCard
         icon={Tray}
         title="Watch the inbox"
-        description={missing || "Finished downloads are renamed, copied to the mirror library and moved into the source library."}
+        description={
+          missing ||
+          (mirrored
+            ? "Finished downloads are renamed, copied to the mirror library and moved into the source library."
+            : "Finished downloads are renamed and moved into the source library.")
+        }
       >
         <Switch
           label="Watch the inbox"
@@ -129,13 +134,13 @@ function AutomationSection({ settings }: { settings: AppSettings }) {
       <div className="card-group">
         <div className="card-group-title"><Television size={16} aria-hidden /> TV episodes</div>
         <FolderCard title="Source library" description="Episodes are moved here, into show and season folders" settingKey="automationSourceLibraryDirectory" value={settings.automationSourceLibraryDirectory} />
-        <FolderCard title="Mirror library" description="A second copy, usually on another drive" settingKey="automationMirrorLibraryDirectory" value={settings.automationMirrorLibraryDirectory} />
+        <FolderCard title="Mirror library" description="Optional. A second copy on another drive; leave empty to keep one copy" settingKey="automationMirrorLibraryDirectory" value={settings.automationMirrorLibraryDirectory} />
       </div>
 
       <div className="card-group">
         <div className="card-group-title"><FilmStrip size={16} aria-hidden /> Movies</div>
         <FolderCard title="Source library" description="Movies are moved here" settingKey="automationMovieSourceDirectory" value={settings.automationMovieSourceDirectory} />
-        <FolderCard title="Mirror library" description="A second copy of each movie" settingKey="automationMovieMirrorDirectory" value={settings.automationMovieMirrorDirectory} />
+        <FolderCard title="Mirror library" description="Optional. A second copy of each movie; leave empty to keep one copy" settingKey="automationMovieMirrorDirectory" value={settings.automationMovieMirrorDirectory} />
       </div>
 
       <SettingsCard icon={MagnifyingGlass} title="Episode names from" description="Movies are always named from the file name and year.">
@@ -331,7 +336,7 @@ function MaintenanceSection() {
       <SettingsCard
         icon={Wrench}
         title="Put loose episodes into season folders"
-        description="For show folders where episodes sit outside their Season folder. Runs on both the source and mirror libraries."
+        description="For show folders where episodes sit outside their Season folder. Runs on the source library, and on the mirror library if you have one."
         below={
           <div className="repair">
             {folders.length > 0 ? (

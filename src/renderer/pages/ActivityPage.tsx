@@ -360,7 +360,7 @@ function JobRow({ job, now }: { job: AutomationJob; now: number }) {
       >
         <p>
           The library already has <strong>{fileName(job.error?.existingPath ?? "")}</strong>. FolderBot moves that file to the Recycle Bin
-          (in both the source and mirror libraries) and files <strong>{job.fileName}</strong> in its place.
+          (in the source library, and in the mirror library if you have one) and files <strong>{job.fileName}</strong> in its place.
         </p>
         {job.error?.existingPath ? <p className="path-block">{job.error.existingPath}</p> : null}
       </Dialog>
@@ -444,7 +444,7 @@ function Welcome({ hasHistory }: { hasHistory: boolean }) {
         <button type="button" className="welcome-card" onClick={() => navigate("settings", "automation")}>
           <FolderSimpleDashed size={32} weight="light" aria-hidden />
           <strong>File downloads automatically</strong>
-          <span>Pick an inbox folder and your libraries. Each finished download is renamed, copied to the mirror library and moved into place.</span>
+          <span>Pick an inbox folder and your libraries. Each finished download is renamed and moved into place, with an optional second copy on another drive.</span>
           <span className="welcome-link">Set up the watcher <ArrowRight size={14} aria-hidden /></span>
         </button>
         <button type="button" className="welcome-card" onClick={() => navigate("rename")}>

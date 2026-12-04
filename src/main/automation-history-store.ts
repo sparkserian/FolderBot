@@ -53,7 +53,7 @@ export async function recordAutomationHistoryEntry(input: {
   return nextEntry;
 }
 
-// Undo an automation item by restoring the inbox file and removing the mirror copy.
+// Undo an automation item by restoring the inbox file and removing the mirror copy, if one was made.
 export async function undoAutomationHistoryEntry(entryId: string): Promise<UndoAutomationHistoryResult> {
   const history = await getAutomationHistory();
   const entry = history.find((item) => item.id === entryId);
@@ -86,7 +86,7 @@ export async function undoAutomationHistoryEntry(entryId: string): Promise<UndoA
     });
   }
 
-  if (results[0]?.success) {
+  if (results[0]?.success && entry.mirrorLibraryPath) {
     try {
       await fs.unlink(entry.mirrorLibraryPath);
       results.push({

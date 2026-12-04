@@ -3,7 +3,8 @@
 FolderBot names and files TV episodes and movies on Windows, by hand or automatically.
 
 - **Activity**: watches one inbox folder. When a download finishes and stops changing, FolderBot
-  renames it, copies it to the mirror library and moves it into the source library. Every file
+  renames it, moves it into the source library and, if a mirror library is set, copies it there
+  too. Every file
   shows what is happening and why: still arriving, settling, in use by another program, ready,
   copying (bytes, speed, time left, step), filed, failed (with the reason and what to do), or
   skipped. Failed files can be retried; busy-file and network problems retry on their own.
@@ -76,14 +77,18 @@ The movie parser currently preserves:
    download is still running.
 2. FolderBot checks it can open the file. If another program holds it, the file shows as "In use"
    until it is released.
-3. Files are filed one at a time, oldest first. FolderBot checks there is room on both library
-   drives, then copies to the mirror library and moves into the source library. Copies stream in
-   8 MB chunks to a `.folderbot-partial` file that is renamed into place only when complete.
+3. Files are filed one at a time, oldest first. FolderBot checks there is room on the library
+   drives, copies to the mirror library if one is set, and moves into the source library. Mirror
+   libraries are optional: leave them empty to keep a single copy (for example on a NAS). Copies
+   stream in 8 MB chunks to a `.folderbot-partial` file that is renamed into place only when
+   complete.
 4. The result is recorded in History, where it can be undone. An undone file goes back to the
    inbox and is left alone until it changes.
 
 Only files directly in the inbox are filed. Videos inside a folder in the inbox are reported on
-the Activity page so they are not silently ignored.
+the Activity page so they are not silently ignored. The libraries may sit inside the inbox (a NAS
+share whose root is the inbox and holds `Movies` and `TV Shows`): library folders and NAS system
+folders such as `#recycle` and `@eaDir` are left alone.
 
 ## Install, update, uninstall
 

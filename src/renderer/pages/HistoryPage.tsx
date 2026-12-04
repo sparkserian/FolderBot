@@ -188,7 +188,7 @@ function WatcherEntry({ entry, onFix }: { entry: AutomationHistoryEntry; onFix: 
         <dl className="history-paths">
           <div><dt>From the inbox</dt><dd>{entry.originalInboxPath}</dd></div>
           <div><dt>Source library</dt><dd>{entry.sourceLibraryPath}</dd></div>
-          <div><dt>Mirror library</dt><dd>{entry.mirrorLibraryPath}</dd></div>
+          {entry.mirrorLibraryPath ? <div><dt>Mirror library</dt><dd>{entry.mirrorLibraryPath}</dd></div> : null}
         </dl>
       ) : null}
     </div>

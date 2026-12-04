@@ -157,6 +157,40 @@ async function main() {
   const log = await fs.readFile(path.join(userData, "automation.log"), "utf8").catch(() => "");
   check("the log mentions the filed episode", log.includes("Filed Some.Show.S01E02"), log.slice(-400));
 
+  console.log("10. without mirrors, with the libraries inside the inbox (a NAS share)");
+  const share = path.join(root, "share");
+  const shareTv = path.join(share, "TV Shows");
+  const shareMovies = path.join(share, "Movies");
+  for (const folder of [shareTv, shareMovies, path.join(share, "#recycle")]) await fs.mkdir(folder, { recursive: true });
+  await writeFile(path.join(shareMovies, "Old Movie (1999) 1080p.mkv"), 1024);
+  await writeFile(path.join(share, "#recycle", "Deleted.Show.S01E01.mkv"), 1024);
+  const shareSettings = {
+    ...settings,
+    automationInboxDirectory: share,
+    automationSourceLibraryDirectory: shareTv,
+    automationMirrorLibraryDirectory: "",
+    automationMovieSourceDirectory: shareMovies,
+    automationMovieMirrorDirectory: ""
+  };
+  stagesSeen.clear();
+  watcher.updateAutomationSettings(shareSettings);
+  await sleep(500);
+  const started = watcher.getAutomationStatus();
+  check("the watcher runs with no mirror libraries", started.watching && started.problems.length === 0, JSON.stringify(started.problems));
+  const nasEpisode = path.join(share, "Nas.Show.S01E04.1080p.mkv");
+  await writeFile(nasEpisode, 4 * 1024 * 1024);
+  await waitFor(() => watcher.getAutomationStatus().jobs.some((job) => job.fileName === path.basename(nasEpisode) && (job.stage === "filed" || job.stage === "failed")), 30_000);
+  const nasJob = watcher.getAutomationStatus().jobs.find((job) => job.fileName === path.basename(nasEpisode));
+  check("the episode is filed", nasJob?.stage === "filed", JSON.stringify(nasJob));
+  check("it moved into the TV library", await exists(path.join(shareTv, "Nas Show", "Season 01", "Nas Show - S01E04.mkv")));
+  check("no mirror copy was made or recorded", !nasJob?.mirrorLibraryPath && !(stagesSeen.get(path.basename(nasEpisode)) ?? new Set()).has("copying"));
+  const shareProblems = watcher.getAutomationStatus().problems;
+  check("the library and #recycle folders are not reported as unfiled videos", shareProblems.length === 0, JSON.stringify(shareProblems));
+  watcher.updateAutomationSettings({ ...shareSettings, automationEnabled: false });
+  const history = require(path.join(dist, "automation-history-store.js"));
+  const undone = await history.undoAutomationHistoryEntry(nasJob.historyEntryId);
+  check("undo puts it back without a mirror to delete", undone.results.length === 1 && undone.results[0].success && (await exists(nasEpisode)), JSON.stringify(undone));
+
   watcher.updateAutomationSettings({ ...settings, automationEnabled: false });
 }
 

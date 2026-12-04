@@ -266,7 +266,7 @@ function describeSetupProblems(current: AppSettings): AutomationProblem[] {
   if (!hasEpisodeTargets(current) && !hasMovieTargets(current)) {
     found.push({
       message: "Choose where files go.",
-      hint: "Set both TV libraries, both movie libraries, or all four in Settings › Automation."
+      hint: "Choose a TV library, a movie library, or both in Settings › Automation. Mirror libraries are optional."
     });
   }
 
@@ -299,12 +299,22 @@ async function scanInbox(): Promise<void> {
     nextProblems.push(...(await checkLibraryRoots(current)));
 
     const names = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name.toLowerCase()));
+    const libraryRoots = [
+      current.automationSourceLibraryDirectory,
+      current.automationMirrorLibraryDirectory,
+      current.automationMovieSourceDirectory,
+      current.automationMovieMirrorDirectory
+    ].filter(Boolean);
     const seen = new Set<string>();
     const foldersWithMedia: string[] = [];
 
     for (const entry of entries) {
       if (entry.isDirectory()) {
-        if (!entry.name.startsWith(".") && (await folderHasMedia(path.join(current.automationInboxDirectory, entry.name)))) {
+        const folder = path.join(current.automationInboxDirectory, entry.name);
+        // Libraries can live inside the inbox (a NAS share holding Movies and TV Shows), and
+        // NAS system folders such as #recycle or @eaDir are not downloads.
+        const isLibrary = libraryRoots.some((root) => isPathWithinRoot(root, folder));
+        if (!isLibrary && !/^[.#@$]/.test(entry.name) && (await folderHasMedia(folder))) {
           foldersWithMedia.push(entry.name);
         }
         continue;
@@ -524,9 +534,11 @@ async function fileJob(job: JobRecord, current: AppSettings): Promise<void> {
     job.title = preview.metadata?.displayTitle || toDisplayTitle(preview.parsed.normalizedTitle);
     job.targetName = preview.targetName;
 
-    const mirror = await resolveLibraryTargetPath(preview, targets.mirrorRoot, preview.targetName);
+    const mirror = targets.mirrorRoot ? await resolveLibraryTargetPath(preview, targets.mirrorRoot, preview.targetName) : null;
     const source = await resolveLibraryTargetPath(preview, targets.sourceRoot, preview.targetName);
-    logFolderCreationEvents("mirror", mirror, targets.libraryLabel);
+    if (mirror) {
+      logFolderCreationEvents("mirror", mirror, targets.libraryLabel);
+    }
     logFolderCreationEvents("source", source, targets.libraryLabel);
 
     const replacing = Boolean(job.replaceExisting);
@@ -534,8 +546,8 @@ async function fileJob(job: JobRecord, current: AppSettings): Promise<void> {
 
     // Replace moves whatever is in the way to the Recycle Bin, in both libraries.
     if (replacing) {
-      for (const target of [mirror.targetPath, source.targetPath]) {
-        if (await pathExists(target)) {
+      for (const target of [mirror?.targetPath, source.targetPath]) {
+        if (target && (await pathExists(target))) {
           await moveToRecycleBin(target);
           addEvent(`Moved the existing ${path.basename(target)} to the Recycle Bin to replace it.`, "warning", job.id);
         }
@@ -547,17 +559,19 @@ async function fileJob(job: JobRecord, current: AppSettings): Promise<void> {
       });
     }
 
-    const mirrorExists = await pathExists(mirror.targetPath);
+    const mirrorExists = mirror ? await pathExists(mirror.targetPath) : false;
     const sourceNeedsCopy = !sameVolume(job.inboxPath, source.targetPath);
-    const stepCount = (mirrorExists ? 0 : 1) + 1;
+    const stepCount = (mirror && !mirrorExists ? 1 : 0) + 1;
     let stepIndex = 0;
 
-    await ensureSpace(mirrorExists ? 0 : job.size, mirror.targetPath, "mirror library");
+    if (mirror && !mirrorExists) {
+      await ensureSpace(job.size, mirror.targetPath, "mirror library");
+    }
     await ensureSpace(sourceNeedsCopy ? job.size : 0, source.targetPath, "source library");
 
-    if (mirrorExists) {
+    if (mirror && mirrorExists) {
       addEvent(`The mirror library already has ${preview.targetName}; keeping that copy.`, "warning", job.id);
-    } else {
+    } else if (mirror) {
       stepIndex += 1;
       setStage(job, "copying", `Copying to the mirror library: ${path.dirname(mirror.targetPath)}`);
       job.progress = startProgress("mirror", stepIndex, stepCount, job.size);
@@ -588,12 +602,12 @@ async function fileJob(job: JobRecord, current: AppSettings): Promise<void> {
       mediaKind: preview.parsed.kind,
       originalInboxPath: job.inboxPath,
       sourceLibraryPath: source.targetPath,
-      mirrorLibraryPath: mirror.targetPath,
+      mirrorLibraryPath: mirror?.targetPath ?? "",
       displayTitle: job.title
     });
 
     job.sourceLibraryPath = source.targetPath;
-    job.mirrorLibraryPath = mirror.targetPath;
+    job.mirrorLibraryPath = mirror?.targetPath;
     job.historyEntryId = entry.id;
     job.progress = undefined;
     job.finishedAt = new Date().toISOString();
@@ -1132,8 +1146,8 @@ async function repairSingleSeasonPlacement(selectedFolderPath: string): Promise<
     throw new Error("Automation settings are not loaded yet");
   }
 
-  if (!settings.automationSourceLibraryDirectory || !settings.automationMirrorLibraryDirectory) {
-    throw new Error("Automation source and mirror library roots must be configured first");
+  if (!settings.automationSourceLibraryDirectory) {
+    throw new Error("Choose a TV source library in Settings first");
   }
 
   const normalizedSelection = path.resolve(selectedFolderPath);
@@ -1147,16 +1161,16 @@ async function repairSingleSeasonPlacement(selectedFolderPath: string): Promise<
     showName,
     normalizedSelection
   );
-  const mirrorShowPath = await resolveShowPathForLibrary(
-    settings.automationMirrorLibraryDirectory,
-    showName,
-    normalizedSelection
-  );
+  const locations = [await repairShowLocation("source", sourceShowPath)];
 
-  const locations = [
-    await repairShowLocation("source", sourceShowPath),
-    await repairShowLocation("mirror", mirrorShowPath)
-  ];
+  if (settings.automationMirrorLibraryDirectory) {
+    const mirrorShowPath = await resolveShowPathForLibrary(
+      settings.automationMirrorLibraryDirectory,
+      showName,
+      normalizedSelection
+    );
+    locations.push(await repairShowLocation("mirror", mirrorShowPath));
+  }
 
   addEvent(`Repair finished for show: ${showName}`);
 
@@ -1242,14 +1256,16 @@ export async function repairAutomationHistoryEntries(
         settings.automationSourceLibraryDirectory,
         targetFileName
       );
-      const mirrorResolution = await resolveLibraryTargetPathForPlacement(
-        { metadata, parsed },
-        settings.automationMirrorLibraryDirectory,
-        targetFileName
-      );
+      // Without a mirror library, an older mirror copy is left where it is.
+      const mirrorRoot = settings.automationMirrorLibraryDirectory;
+      const mirrorResolution = mirrorRoot
+        ? await resolveLibraryTargetPathForPlacement({ metadata, parsed }, mirrorRoot, targetFileName)
+        : null;
 
       logFolderCreationEvents("source", sourceResolution, "show");
-      logFolderCreationEvents("mirror", mirrorResolution, "show");
+      if (mirrorResolution) {
+        logFolderCreationEvents("mirror", mirrorResolution, "show");
+      }
 
       addEvent(`Repairing automation item to ${metadata.displayTitle}: ${currentName}`);
 
@@ -1257,29 +1273,34 @@ export async function repairAutomationHistoryEntries(
         await moveFile(currentSourcePath, sourceResolution.targetPath);
       }
 
-      if (currentMirrorPath) {
-        await moveFile(currentMirrorPath, mirrorResolution.targetPath);
-      } else if (!(await pathExists(mirrorResolution.targetPath))) {
-        await fs.copyFile(sourceResolution.targetPath, mirrorResolution.targetPath);
+      if (mirrorResolution) {
+        if (currentMirrorPath) {
+          await moveFile(currentMirrorPath, mirrorResolution.targetPath);
+        } else if (currentSourcePath && !(await pathExists(mirrorResolution.targetPath))) {
+          await fs.copyFile(sourceResolution.targetPath, mirrorResolution.targetPath);
+        }
       }
 
       if (!currentSourcePath) {
-        if (!(await pathExists(mirrorResolution.targetPath))) {
+        const mirrorCopy = mirrorResolution?.targetPath ?? currentMirrorPath;
+        if (!mirrorCopy || !(await pathExists(mirrorCopy))) {
           throw new Error("Could not rebuild the source library file because the mirror copy is missing");
         }
 
-        await fs.copyFile(mirrorResolution.targetPath, sourceResolution.targetPath);
+        await fs.copyFile(mirrorCopy, sourceResolution.targetPath);
       }
 
       if (currentSourcePath) {
         await cleanupEmptyAncestors(path.dirname(currentSourcePath), settings.automationSourceLibraryDirectory);
       }
-      if (currentMirrorPath) {
-        await cleanupEmptyAncestors(path.dirname(currentMirrorPath), settings.automationMirrorLibraryDirectory);
+      if (currentMirrorPath && mirrorRoot) {
+        await cleanupEmptyAncestors(path.dirname(currentMirrorPath), mirrorRoot);
       }
 
       entry.sourceLibraryPath = sourceResolution.targetPath;
-      entry.mirrorLibraryPath = mirrorResolution.targetPath;
+      if (mirrorResolution) {
+        entry.mirrorLibraryPath = mirrorResolution.targetPath;
+      }
       entry.displayTitle = metadata.displayTitle;
       updatedCount += 1;
 
@@ -1288,7 +1309,7 @@ export async function repairAutomationHistoryEntries(
         sourcePath: currentSourcePath ?? entry.sourceLibraryPath,
         targetSourcePath: sourceResolution.targetPath,
         mirrorPath: currentMirrorPath ?? entry.mirrorLibraryPath,
-        targetMirrorPath: mirrorResolution.targetPath,
+        targetMirrorPath: mirrorResolution?.targetPath,
         success: true
       });
     } catch (error) {
@@ -1519,16 +1540,13 @@ function hasConfiguredAutomationTargets(currentSettings: AppSettings): boolean {
   return hasEpisodeTargets(currentSettings) || hasMovieTargets(currentSettings);
 }
 
+// A library only needs its source folder. The mirror is an optional second copy.
 function hasEpisodeTargets(currentSettings: AppSettings): boolean {
-  return Boolean(
-    currentSettings.automationSourceLibraryDirectory && currentSettings.automationMirrorLibraryDirectory
-  );
+  return Boolean(currentSettings.automationSourceLibraryDirectory);
 }
 
 function hasMovieTargets(currentSettings: AppSettings): boolean {
-  return Boolean(
-    currentSettings.automationMovieSourceDirectory && currentSettings.automationMovieMirrorDirectory
-  );
+  return Boolean(currentSettings.automationMovieSourceDirectory);
 }
 
 function resolveAutomationTargets(
@@ -1537,7 +1555,7 @@ function resolveAutomationTargets(
 ): { sourceRoot: string; mirrorRoot: string; libraryLabel: "show" | "movie" } {
   if (mediaKind === "episode") {
     if (!hasEpisodeTargets(currentSettings)) {
-      throw new Error("Configure both TV automation library roots before processing episodes");
+      throw new Error("Choose a TV source library in Settings before filing episodes");
     }
 
     return {
@@ -1549,7 +1567,7 @@ function resolveAutomationTargets(
 
   if (mediaKind === "movie") {
     if (!hasMovieTargets(currentSettings)) {
-      throw new Error("Configure both movie automation library roots before processing movies");
+      throw new Error("Choose a movie source library in Settings before filing movies");
     }
 
     return {
