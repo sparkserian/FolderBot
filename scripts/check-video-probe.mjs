@@ -1,4 +1,4 @@
-// Checks for reading resolution, codec and HDR from MKV and MP4 headers. Run with: npm run check:probe
+// Checks for reading the resolution from MKV and MP4 headers. Run with: npm run check:probe
 // Builds tiny files with only the header structures the reader looks at.
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -123,12 +123,12 @@ function mp4({ width, height, entryType, transfer, dolbyVision, moovFirst }) {
 // ---------------------------------------------------------------- cases
 
 const cases = [
-  ["4K scope HEVC with Dolby Vision (MKV)", "a.mkv", mkv({ width: 3840, height: 1608, codec: "V_MPEGH/ISO/HEVC", dolbyVision: true }), ["2160p", "HEVC", false, true]],
-  ["HDR10 from the Colour element (MKV)", "b.mkv", mkv({ width: 3840, height: 2160, codec: "V_MPEGH/ISO/HEVC", transfer: 16 }), ["2160p", "HEVC", true, false]],
-  ["1080p H.264 with an unknown-size Segment (MKV)", "c.mkv", mkv({ width: 1920, height: 808, codec: "V_MPEG4/ISO/AVC", unknownSegmentSize: true }), ["1080p", "H264", false, false]],
-  ["Tracks found through the SeekHead (MKV)", "d.mkv", mkv({ width: 1280, height: 536, codec: "V_AV1", tracksAfterCluster: true }), ["720p", "AV1", false, false]],
-  ["moov at the end, H.264 1080p (MP4)", "e.mp4", mp4({ width: 1920, height: 808, entryType: "avc1" }), ["1080p", "H264", false, false]],
-  ["moov first, HEVC HDR with Dolby Vision (MP4)", "f.mp4", mp4({ width: 3840, height: 1600, entryType: "hvc1", transfer: 16, dolbyVision: true, moovFirst: true }), ["2160p", "HEVC", true, true]],
+  ["4K scope HEVC with Dolby Vision (MKV)", "a.mkv", mkv({ width: 3840, height: 1608, codec: "V_MPEGH/ISO/HEVC", dolbyVision: true }), "2160p"],
+  ["4K with a Colour element (MKV)", "b.mkv", mkv({ width: 3840, height: 2160, codec: "V_MPEGH/ISO/HEVC", transfer: 16 }), "2160p"],
+  ["1080p H.264 with an unknown-size Segment (MKV)", "c.mkv", mkv({ width: 1920, height: 808, codec: "V_MPEG4/ISO/AVC", unknownSegmentSize: true }), "1080p"],
+  ["Tracks found through the SeekHead (MKV)", "d.mkv", mkv({ width: 1280, height: 536, codec: "V_AV1", tracksAfterCluster: true }), "720p"],
+  ["moov at the end, H.264 1080p (MP4)", "e.mp4", mp4({ width: 1920, height: 808, entryType: "avc1" }), "1080p"],
+  ["moov first, HEVC HDR with Dolby Vision (MP4)", "f.mp4", mp4({ width: 3840, height: 1600, entryType: "hvc1", transfer: 16, dolbyVision: true, moovFirst: true }), "2160p"],
   ["not a video", "g.mkv", Buffer.from("not a video file at all"), null]
 ];
 
@@ -151,7 +151,7 @@ try {
     const filePath = path.join(dir, name);
     writeFileSync(filePath, bytes);
     const probe = await probeVideo(filePath);
-    const actual = probe ? [probe.resolution, probe.codec, probe.hdr, probe.dolbyVision] : null;
+    const actual = probe ? probe.resolution : null;
     report(JSON.stringify(actual) === JSON.stringify(expected), description, `got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
   }
 

@@ -155,33 +155,15 @@ function buildTargetName(
   return `${displayTitle}${extension}`;
 }
 
-// A movie's resolution comes from the video itself when FolderBot can read it, so a 4K copy is
-// named 2160p even when its release name left that out. Codec and HDR/Dolby Vision tags from the
-// name are kept, and filled in from the video when the name has none.
+// Every tag comes from the release name. Only when the name has no resolution is it read from
+// the video, so a 4K copy is not filed under the same name as a 1080p one.
 async function addVideoDetails(parsed: RenamePreview["parsed"], filePath: string): Promise<RenamePreview["parsed"]> {
-  if (parsed.kind !== "movie") {
+  if (parsed.kind !== "movie" || parsed.resolution) {
     return parsed;
   }
 
   const probe = await probeVideo(filePath);
-  if (!probe) {
-    return parsed;
-  }
-
-  const videoTags = [...(parsed.videoTags ?? [])];
-  if (probe.hdr && !videoTags.some((tag) => tag.startsWith("HDR"))) {
-    videoTags.unshift("HDR");
-  }
-  if (probe.dolbyVision && !videoTags.includes("DV")) {
-    videoTags.push("DV");
-  }
-
-  return {
-    ...parsed,
-    resolution: probe.resolution,
-    videoCodecTag: parsed.videoCodecTag ?? probe.codec,
-    videoTags
-  };
+  return probe ? { ...parsed, resolution: probe.resolution } : parsed;
 }
 
 // Local fallback metadata keeps the app usable even when online lookups fail.

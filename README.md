@@ -49,11 +49,8 @@ database's title and year. With no confirmed match, or offline, the name comes f
 A second title given with `AKA` (`Proxies.A.K.A.En.nombre.de.otro.2026`) is dropped from the
 name and only searched if the first title finds nothing. Colons become ` - `.
 
-The resolution comes from the video itself (MKV and MP4 headers), judged by width as well as
-height, so a 3840x1608 film is `2160p` even when the release name leaves it out or says
-otherwise. When the name has no codec or HDR/Dolby Vision tag, those are read from the video
-too (`HEVC`, `H264`, `AV1`, `HDR`, `DV`). HDR is only seen when the container records it; Dolby
-Vision is always seen. If the video can't be read, the tags come from the name as before.
+Every tag comes from the release name. When the name has no resolution, it is read from the
+video (MKV and MP4 headers), judged by width as well as height, so a 3840x1608 film is `2160p`.
 
 Current movie output format:
 

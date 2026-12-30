@@ -1,14 +1,11 @@
-// Reads a movie's real resolution, codec and HDR format from its MKV or MP4 header, so two
-// copies of one film are told apart even when a release name leaves these out.
+// Reads a movie's resolution from its MKV or MP4 header, for release names that leave it out,
+// so a 4K copy is not filed under the same name as a 1080p one.
 import { promises as fs } from "node:fs";
 
 export interface VideoProbe {
   width: number;
   height: number;
   resolution: string;
-  codec?: string;
-  hdr: boolean;
-  dolbyVision: boolean;
 }
 
 // Header reads only. A whole moov box above this is not worth reading.
@@ -58,14 +55,9 @@ const MKV = {
   tracks: 0x1654ae6b,
   trackEntry: 0xae,
   trackType: 0x83,
-  codecId: 0x86,
   video: 0xe0,
   pixelWidth: 0xb0,
   pixelHeight: 0xba,
-  colour: 0x55b0,
-  transfer: 0x55ba,
-  blockAdditionMapping: 0x41e4,
-  blockAddIdType: 0x41e7,
   cluster: 0x1f43b675
 };
 
@@ -118,53 +110,21 @@ async function probeMatroska(reader: ChunkReader): Promise<VideoProbe | null> {
 
 async function readMatroskaTrack(reader: ChunkReader, entry: EbmlElement): Promise<VideoProbe | null> {
   let isVideo = false;
-  let codecId = "";
   let width = 0;
   let height = 0;
-  let transfer = 0;
-  let dolbyVision = false;
 
   for (const child of await ebmlChildren(reader, entry)) {
     if (child.id === MKV.trackType) isVideo = (await readEbmlUint(reader, child)) === 1;
-    else if (child.id === MKV.codecId) codecId = await readEbmlString(reader, child);
-    else if (child.id === MKV.blockAdditionMapping) {
-      for (const mapping of await ebmlChildren(reader, child)) {
-        if (mapping.id !== MKV.blockAddIdType) continue;
-        const type = await readEbmlUint(reader, mapping);
-        // "dvcC" and "dvvC" carry a Dolby Vision configuration record.
-        if (type === 0x64766343 || type === 0x64767643) dolbyVision = true;
-      }
-    } else if (child.id === MKV.video) {
+    else if (child.id === MKV.video) {
       for (const field of await ebmlChildren(reader, child)) {
         if (field.id === MKV.pixelWidth) width = await readEbmlUint(reader, field);
         else if (field.id === MKV.pixelHeight) height = await readEbmlUint(reader, field);
-        else if (field.id === MKV.colour) {
-          for (const colour of await ebmlChildren(reader, field)) {
-            if (colour.id === MKV.transfer) transfer = await readEbmlUint(reader, colour);
-          }
-        }
       }
     }
   }
 
   if (!isVideo || !width || !height) return null;
-
-  return {
-    width,
-    height,
-    resolution: resolutionLabel(width, height),
-    codec: matroskaCodecLabel(codecId),
-    // 16 is PQ (SMPTE 2084, HDR10 and Dolby Vision bases), 18 is HLG.
-    hdr: transfer === 16 || transfer === 18,
-    dolbyVision
-  };
-}
-
-function matroskaCodecLabel(codecId: string): string | undefined {
-  if (codecId.startsWith("V_MPEGH/ISO/HEVC")) return "HEVC";
-  if (codecId.startsWith("V_MPEG4/ISO/AVC")) return "H264";
-  if (codecId === "V_AV1") return "AV1";
-  return undefined;
+  return { width, height, resolution: resolutionLabel(width, height) };
 }
 
 async function findSeekPosition(
@@ -246,11 +206,6 @@ async function readEbmlUint(reader: ChunkReader, element: EbmlElement): Promise<
   return value;
 }
 
-async function readEbmlString(reader: ChunkReader, element: EbmlElement): Promise<string> {
-  const length = Math.min((element.dataEnd ?? element.dataStart) - element.dataStart, 256);
-  return (await reader.read(element.dataStart, length)).toString("latin1").replace(/\0+$/, "");
-}
-
 // ------------------------------------------------------------------ MP4
 
 interface Mp4Box {
@@ -295,30 +250,10 @@ async function probeMp4(reader: ChunkReader): Promise<VideoProbe | null> {
     const height = data.readUInt16BE(entry.dataStart + 26);
     if (!width || !height) continue;
 
-    const children = bufferBoxes(data, entry.dataStart + 78, entry.end);
-    const colr = children.find((box) => box.type === "colr" && data.toString("latin1", box.dataStart, box.dataStart + 4) === "nclx");
-    const transfer = colr ? data.readUInt16BE(colr.dataStart + 6) : 0;
-
-    return {
-      width,
-      height,
-      resolution: resolutionLabel(width, height),
-      codec: mp4CodecLabel(entry.type),
-      hdr: transfer === 16 || transfer === 18,
-      dolbyVision:
-        ["dvh1", "dvhe", "dva1", "dvav", "dav1"].includes(entry.type) ||
-        children.some((box) => ["dvcC", "dvvC", "dvwC"].includes(box.type))
-    };
+    return { width, height, resolution: resolutionLabel(width, height) };
   }
 
   return null;
-}
-
-function mp4CodecLabel(type: string): string | undefined {
-  if (["hvc1", "hev1", "dvh1", "dvhe"].includes(type)) return "HEVC";
-  if (["avc1", "avc3", "dva1", "dvav"].includes(type)) return "H264";
-  if (["av01", "dav1"].includes(type)) return "AV1";
-  return undefined;
 }
 
 function findPath(data: Buffer, boxes: Mp4Box[], path: string[]): Mp4Box | null {
