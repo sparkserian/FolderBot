@@ -120,10 +120,13 @@ const MEDIA_MARKER_PATTERN = /s\s*\d{1,4}\s*[-_.\s]*e\s*\d{1,3}|\d{1,2}\s*x\s*\d
 const RELEASE_PREFIX_PATTERNS: RegExp[] = [
   // www.anything, with or without a trailing dash
   /^www\.\S+[\s._-]*(?:[-–—][\s._-]*)?/i,
-  // site.tld followed by a dash, the usual "SomeSite.com - Title" shape
-  /^\S*\.(?:com|net|org|info|biz|me|tv|mx|to|cc|xyz|pw|ms|is|in|it|se|la|ag|co|uk|ru|eu|link|site|club|life|party|space|team|top|win|ws|nu|sx|tw|ph|id|vc|gs|st|onl|online|store|pro|live|fun|icu|cyou|lol|wiki|art)\b\s*[-–—]+\s*/i,
-  // bare release-group names used as a prefix
-  /^(?:yts|yify|rarbg|eztv|ettv|tgx|torrentgalaxy|1337x|galaxyrg|megusta|psa|qxr|tigole|shaanig|ganool|anoxmous|nogrp|successfulcrab|edith|elite)\b[\s._-]*(?:[-–—][\s._-]*)?/i
+  // site.tld followed by a spaced dash, the usual "SomeSite.com - Title" shape. The space
+  // before the dash is required: many top-level domains are also words (in, is, it, me, to),
+  // so without it "Focker.In-Law.2026" read as the site "Focker.In" and the title became "Law".
+  /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|net|org|info|biz|me|tv|mx|to|cc|xyz|pw|ms|is|in|it|se|la|ag|co|uk|ru|eu|link|site|club|life|party|space|team|top|win|ws|nu|sx|tw|ph|id|vc|gs|st|onl|online|store|pro|live|fun|icu|cyou|lol|wiki|art)[\s_]+[-–—]+[\s_]*/i,
+  // bare release-group names used as a prefix. Ordinary words that are also titles
+  // ("Elite", "Edith") are left out; in brackets they are still removed above.
+  /^(?:yts|yify|rarbg|eztv|ettv|tgx|torrentgalaxy|1337x|galaxyrg|megusta|psa|qxr|tigole|shaanig|ganool|anoxmous|nogrp|successfulcrab)\b[\s._-]*(?:[-–—][\s._-]*)?/i
 ];
 
 

@@ -101,6 +101,16 @@ const cases = [
   ["YIFY.The.Grand.Budapest.Hotel.2014.1080p.mkv", "movie", null, "The Grand Budapest Hotel"],
   ["[GalaxyRG] Everything Everywhere All At Once (2022) 1080p.mkv", "movie", null, "Everything Everywhere All At Once"],
   ["[www.Torrenting.com] - Eternal Sunshine of the Spotless Mind 2004 1080p.mkv", "movie", null, "Eternal Sunshine Of The Spotless Mind"],
+  ["1337x.to - Inception 2010 1080p.mkv", "movie", null, "Inception"],
+  ["[EDITH] Inception 2010 1080p.mkv", "movie", null, "Inception"],
+
+  // --- titles whose words look like a site or a release group ---
+  ["Focker.In-Law.2026.1080p.10bit.WEBRip.6CH.x265.HEVC-PSA.mkv", "movie", null, "Focker In Law"],
+  ["Focker.In-Law (2026) 1080p.mkv", "movie", null, "Focker In Law"],
+  ["Focker-In-Law.2026.1080p.mkv", "movie", null, "Focker In Law"],
+  ["Who.Is-Afraid.2019.1080p.mkv", "movie", null, "Who Is Afraid"],
+  ["Catch.Me-If-You-Can.2002.1080p.mkv", "movie", null, "Catch Me If You Can"],
+  ["Elite.S01E01.1080p.mkv", "episode", "S01E01", "Elite"],
 
   // --- the release year, not just any four-digit number ---
   ["Blade Runner 2049 (2017) 2160p DV x265.mkv", "movie", null, "Blade Runner 2049"],
