@@ -112,6 +112,11 @@ const cases = [
   ["Catch.Me-If-You-Can.2002.1080p.mkv", "movie", null, "Catch Me If You Can"],
   ["Elite.S01E01.1080p.mkv", "episode", "S01E01", "Elite"],
 
+  // --- a second title given with AKA is dropped from the name ---
+  ["Proxies.A.K.A.En.nombre.de.otro.2026.DUAL-AUDIO.SPA-ENG..mkv", "movie", null, "Proxies"],
+  ["Proxies AKA En Nombre De Otro (2026) 1080p.mkv", "movie", null, "Proxies"],
+  ["Proxies.a.k.a.En.nombre.de.otro.2026.1080p.mkv", "movie", null, "Proxies"],
+
   // --- the release year, not just any four-digit number ---
   ["Blade Runner 2049 (2017) 2160p DV x265.mkv", "movie", null, "Blade Runner 2049"],
   ["Blade Runner 2049 2017 2160p.mkv", "movie", null, "Blade Runner 2049"],

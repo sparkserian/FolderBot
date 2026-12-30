@@ -42,7 +42,12 @@ Show Title - S01E02 - Episode Title.ext
 
 ### Movies
 
-Movies can be renamed from the local parser without an online lookup.
+The watcher confirms each movie on TMDb (or TheTVDB when only that key is saved). It searches
+the title and year from the file name and takes a result only when the title matches (ignoring
+case, accents and punctuation) and the year is within one year. The name then uses the
+database's title and year. With no confirmed match, or offline, the name comes from the file.
+A second title given with `AKA` (`Proxies.A.K.A.En.nombre.de.otro.2026`) is dropped from the
+name and only searched if the first title finds nothing. Colons become ` - `.
 
 Current movie output format:
 

@@ -143,7 +143,7 @@ function AutomationSection({ settings }: { settings: AppSettings }) {
         <FolderCard title="Mirror library" description="Optional. A second copy of each movie; leave empty to keep one copy" settingKey="automationMovieMirrorDirectory" value={settings.automationMovieMirrorDirectory} />
       </div>
 
-      <SettingsCard icon={MagnifyingGlass} title="Episode names from" description="Movies are always named from the file name and year.">
+      <SettingsCard icon={MagnifyingGlass} title="Episode names from" description="Movies are confirmed on TMDb, or TheTVDB if only that key is saved.">
         <select className="select" value={settings.automationSourceId} onChange={(event) => void saveSettings({ automationSourceId: event.target.value as AppSettings["automationSourceId"] })}>
           <option value="tvdb">TheTVDB</option>
           <option value="tmdb">TMDb</option>

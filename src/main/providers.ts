@@ -9,6 +9,7 @@ import type {
   SearchSeriesRequest
 } from "../shared/types";
 import { toDisplayTitle } from "../shared/filename-parser";
+import { pickMovieMatch } from "../shared/movie-match";
 
 interface ResolveResult {
   metadata: ResolvedMetadata | null;
@@ -232,40 +233,55 @@ class TMDbMetadataProvider implements SearchableMetadataProvider {
     };
   }
 
+  // Search each name the file gives, with the year and then without it, and use the first
+  // result whose title and year agree with the file.
   private async resolveMovie(parsed: ParsedMedia, options: RenameOptions): Promise<ResolveResult> {
-    const params = new URLSearchParams({
-      query: parsed.normalizedTitle,
-      language: options.language || "en-US"
-    });
+    const titles = movieSearchTitles(parsed);
+    const wanted = { titles, year: parsed.year };
 
-    if (parsed.year) {
-      params.set("year", String(parsed.year));
-    }
+    for (const query of titles) {
+      for (const year of parsed.year ? [parsed.year, undefined] : [undefined]) {
+        const params = new URLSearchParams({
+          query,
+          language: options.language || "en-US"
+        });
+        if (year) {
+          params.set("year", String(year));
+        }
 
-    const response = await this.cachedRequest(
-      this.movieSearchCache,
-      params.toString(),
-      `/search/movie?${params.toString()}`,
-      options.tmdbToken as string
-    );
+        const response = await this.cachedRequest(
+          this.movieSearchCache,
+          params.toString(),
+          `/search/movie?${params.toString()}`,
+          options.tmdbToken as string
+        );
 
-    const bestMatch = response.results[0];
-    if (!bestMatch) {
-      return {
-        metadata: null,
-        warnings: ["TMDb returned no movie match. Falling back to the local parser."]
-      };
+        const candidates = response.results.map((result) => ({
+          result,
+          title: result.title,
+          otherTitles: result.original_title ? [result.original_title] : [],
+          year: parseOptionalYear(result.release_date)
+        }));
+        const match = pickMovieMatch(candidates, wanted);
+
+        if (match) {
+          return {
+            metadata: {
+              sourceId: this.id,
+              displayTitle: match.title,
+              year: match.year ?? parsed.year,
+              summary: match.result.overview,
+              matchConfidence: 0.94
+            },
+            warnings: []
+          };
+        }
+      }
     }
 
     return {
-      metadata: {
-        sourceId: this.id,
-        displayTitle: bestMatch.title,
-        year: bestMatch.release_date ? Number.parseInt(bestMatch.release_date.slice(0, 4), 10) : parsed.year,
-        summary: bestMatch.overview,
-        matchConfidence: 0.94
-      },
-      warnings: []
+      metadata: null,
+      warnings: [noMovieMatchWarning("TMDb", parsed)]
     };
   }
 
@@ -494,20 +510,42 @@ class TVDbMetadataProvider implements SearchableMetadataProvider {
   }
 
   private async resolveMovie(parsed: ParsedMedia, options: RenameOptions): Promise<ResolveResult> {
-    const searchPath = `/search?${buildTVDbSearchParams({
-      query: parsed.normalizedTitle,
-      type: "movie",
-      year: parsed.year,
-      language: toTVDbLanguage(options.language)
-    })}`;
-    const search = await this.cachedTVDbRequest(this.searchCache, searchPath, searchPath, options);
+    const titles = movieSearchTitles(parsed);
+    let bestMatch: TVDbSearchResult | null = null;
 
-    const bestMatch = search[0];
-    const movieId = getTVDbResultId(bestMatch);
-    if (!movieId) {
+    for (const query of titles) {
+      for (const year of parsed.year ? [parsed.year, undefined] : [undefined]) {
+        const searchPath = `/search?${buildTVDbSearchParams({
+          query,
+          type: "movie",
+          year,
+          language: toTVDbLanguage(options.language)
+        })}`;
+        const search = await this.cachedTVDbRequest(this.searchCache, searchPath, searchPath, options);
+        const candidates = search.map((result) => ({
+          result,
+          title: result.name ?? "",
+          otherTitles: [
+            ...(result.aliases ?? []),
+            ...Object.values(result.translations ?? {})
+          ].filter((value): value is string => typeof value === "string"),
+          year: parseOptionalYear(result.year)
+        }));
+        bestMatch = pickMovieMatch(candidates, { titles, year: parsed.year })?.result ?? null;
+        if (bestMatch) {
+          break;
+        }
+      }
+      if (bestMatch) {
+        break;
+      }
+    }
+
+    const movieId = bestMatch ? getTVDbResultId(bestMatch) : undefined;
+    if (!bestMatch || !movieId) {
       return {
         metadata: null,
-        warnings: ["TVDB returned no movie match. Falling back to the local parser."]
+        warnings: [noMovieMatchWarning("TVDB", parsed)]
       };
     }
 
@@ -625,6 +663,18 @@ class TVDbMetadataProvider implements SearchableMetadataProvider {
     cache.set(key, request);
     return request;
   }
+}
+
+// The filename's title first, then its "AKA" title if it has one.
+function movieSearchTitles(parsed: ParsedMedia): string[] {
+  return [parsed.normalizedTitle, parsed.alternateTitle ?? ""].filter(
+    (title, index, all) => title.trim() && all.indexOf(title) === index
+  );
+}
+
+function noMovieMatchWarning(source: string, parsed: ParsedMedia): string {
+  const name = `${parsed.normalizedTitle}${parsed.year ? ` (${parsed.year})` : ""}`;
+  return `${source} has no movie that matches "${name}" by title and year, so the name comes from the file.`;
 }
 
 // Thin TMDb HTTP wrapper used by the provider methods above.
@@ -785,6 +835,7 @@ interface SearchResult {
   id: number;
   name: string;
   title: string;
+  original_title?: string;
   overview: string;
   first_air_date?: string;
   release_date?: string;
@@ -811,6 +862,8 @@ interface TVDbSearchResult {
   name?: string;
   year?: string;
   overview?: string;
+  aliases?: string[];
+  translations?: Record<string, string>;
 }
 
 interface TVDbMovieRecord {

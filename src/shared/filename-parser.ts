@@ -218,12 +218,15 @@ export function parseMediaName(fileName: string): ParsedMedia {
 
   const releaseYear = selectReleaseYear(strippedInput);
   if (releaseYear) {
-    const title = cleanupTitle(normalizeSeparators(strippedInput.slice(0, releaseYear.index)));
+    const { title, alternateTitle } = splitAlternateTitle(
+      cleanupTitle(normalizeSeparators(strippedInput.slice(0, releaseYear.index)))
+    );
     const movieDetails = extractMovieDetails(strippedInput.slice(releaseYear.index + 4));
     return {
       kind: "movie",
       originalTitle: fileName,
       normalizedTitle: title || "Unknown Movie",
+      ...(alternateTitle ? { alternateTitle } : {}),
       year: releaseYear.year,
       sourceTag: movieDetails.sourceTag,
       videoTags: movieDetails.videoTags,
@@ -369,6 +372,17 @@ function selectReleaseYear(value: string): { year: number; index: number } | nul
   }
 
   return pool[pool.length - 1];
+}
+
+// Releases of foreign films often carry both names: "Proxies.A.K.A.En.nombre.de.otro.2026".
+// The first is the title; the second is kept only as a second search term.
+function splitAlternateTitle(value: string): { title: string; alternateTitle?: string } {
+  const match = value.match(/^(.+?)\s+(?:a\s?k\s?a|also known as)\s+(.+)$/i);
+  if (!match) {
+    return { title: value };
+  }
+
+  return { title: match[1].trim(), alternateTitle: match[2].trim() };
 }
 
 // Collapse the most common release separators before attempting regex matches.

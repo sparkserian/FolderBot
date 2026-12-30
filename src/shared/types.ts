@@ -7,6 +7,8 @@ export interface ParsedMedia {
   kind: MediaKind;
   originalTitle: string;
   normalizedTitle: string;
+  // A second name given with "AKA" ("Proxies AKA En Nombre De Otro"), tried if the first finds nothing.
+  alternateTitle?: string;
   year?: number;
   season?: number;
   episode?: number;

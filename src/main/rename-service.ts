@@ -137,8 +137,11 @@ function buildTargetName(
 
   if (parsed.kind === "movie") {
     const releaseYear = metadata.year ?? parsed.year;
+    // Colons can't go in Windows file names: "Dune: Part Two" becomes "Dune - Part Two".
+    const movieTitle =
+      sanitizeFileSegment((metadata.displayTitle || parsed.normalizedTitle).replace(/\s*:\s*/g, " - ")) || "Untitled";
     const movieParts = [
-      releaseYear ? `${displayTitle} (${releaseYear})` : displayTitle,
+      releaseYear ? `${movieTitle} (${releaseYear})` : movieTitle,
       parsed.sourceTag || "",
       ...(parsed.videoTags ?? []),
       parsed.videoCodecTag || "",

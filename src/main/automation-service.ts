@@ -524,11 +524,16 @@ async function fileJob(job: JobRecord, current: AppSettings): Promise<void> {
   job.progress = undefined;
 
   try {
-    const sourceLabel = current.automationSourceId === "tvdb" ? "TheTVDB" : current.automationSourceId === "tmdb" ? "TMDb" : "the local parser";
-    setStage(job, "matching", `Reading the name${current.automationSourceId === "local" ? "" : ` and looking it up on ${sourceLabel}`}.`);
+    const lookupSource = automationSourceFor(parseMediaName(job.fileName).kind, current);
+    const sourceLabel = lookupSource === "tvdb" ? "TheTVDB" : lookupSource === "tmdb" ? "TMDb" : "the local parser";
+    setStage(job, "matching", `Reading the name${lookupSource === "local" ? "" : ` and looking it up on ${sourceLabel}`}.`);
     addEvent(`Filing ${job.fileName} (${formatBytes(job.size)}).`, "info", job.id);
 
     const preview = await buildRenamePreview(job.inboxPath, current);
+    if (preview.parsed.kind === "movie" && lookupSource !== "local" && preview.metadata?.sourceId === "local") {
+      const reason = preview.warnings.find((warning) => /has no movie that matches|lookup failed/.test(warning));
+      addEvent(reason ?? `${sourceLabel} did not confirm this movie, so the name comes from the file.`, "warning", job.id);
+    }
     const targets = resolveAutomationTargets(preview.parsed.kind, current);
     job.mediaKind = preview.parsed.kind;
     job.title = preview.metadata?.displayTitle || toDisplayTitle(preview.parsed.normalizedTitle);
@@ -598,7 +603,7 @@ async function fileJob(job: JobRecord, current: AppSettings): Promise<void> {
     addEvent(`Moved into the source library: ${source.targetPath}`, "info", job.id);
 
     const entry = await recordAutomationHistoryEntry({
-      sourceId: preview.metadata?.sourceId ?? (preview.parsed.kind === "movie" ? "local" : current.automationSourceId),
+      sourceId: preview.metadata?.sourceId ?? automationSourceFor(preview.parsed.kind, current),
       mediaKind: preview.parsed.kind,
       originalInboxPath: job.inboxPath,
       sourceLibraryPath: source.targetPath,
@@ -727,7 +732,7 @@ async function buildRenamePreview(
   current: AppSettings
 ): Promise<RenamePreview & { parsed: RenamePreview["parsed"] & { kind: "episode" | "movie" } }> {
   const parsed = parseMediaName(path.basename(filePath));
-  const sourceId = parsed.kind === "movie" ? "local" : current.automationSourceId;
+  const sourceId = automationSourceFor(parsed.kind, current);
   const previews = await previewRenames({
     filePaths: [filePath],
     options: buildRenameOptions(current, sourceId)
@@ -1524,6 +1529,20 @@ async function pathExists(filePath: string): Promise<boolean> {
 
     throw error;
   }
+}
+
+// Episodes use the source chosen in Settings. Movies are confirmed on TMDb, which covers films
+// best, or on TheTVDB when only that key is saved.
+function automationSourceFor(kind: string, currentSettings: AppSettings): RenameOptions["sourceId"] {
+  if (kind !== "movie") {
+    return currentSettings.automationSourceId;
+  }
+
+  if (currentSettings.tmdbBearerToken) {
+    return "tmdb";
+  }
+
+  return currentSettings.tvdbApiKey ? "tvdb" : "local";
 }
 
 function buildRenameOptions(currentSettings: AppSettings, sourceId: RenameOptions["sourceId"]): RenameOptions {
