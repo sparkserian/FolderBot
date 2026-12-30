@@ -1,6 +1,6 @@
 {
   "name": "folderbot",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "Names and files TV episodes and movies, by hand or automatically from a watched folder",
   "main": "dist-electron/main/main.js",
   "scripts": {
@@ -14,9 +14,10 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "check:parser": "npm run build:electron && node scripts/check-parser.mjs",
     "check:match": "npm run build:electron && node scripts/check-movie-match.mjs",
+    "check:probe": "npm run build:electron && node scripts/check-video-probe.mjs",
     "check:storage": "npm run build:electron && node scripts/check-storage.mjs",
     "check:ui": "npm run build:renderer && node scripts/check-ui.mjs",
-    "check": "npm run typecheck && npm run check:parser && npm run check:match && npm run check:storage && npm run check:watcher && npm run check:ui",
+    "check": "npm run typecheck && npm run check:parser && npm run check:match && npm run check:probe && npm run check:storage && npm run check:watcher && npm run check:ui",
     "icons": "node scripts/generate-icons.mjs",
     "package": "npm run build && electron-builder --win --x64 --publish never",
     "github:repo:init": "node scripts/github-init-repo.mjs",

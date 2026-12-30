@@ -11,6 +11,7 @@ import type {
 } from "../shared/types";
 import { moveFile, sanitizeWindowsReservedName, targetExistsForRename } from "./file-ops";
 import { createProviders, resolveEpisodeFromSeriesMatch } from "./providers";
+import { probeVideo } from "./video-probe";
 
 const INVALID_FILENAME_CHARS = /[<>:"/\\|?*\u0000-\u001F]/g;
 const PREVIEW_CONCURRENCY = 8;
@@ -29,7 +30,7 @@ export async function previewRenames(request: PreviewRequest): Promise<RenamePre
   const previews = await mapWithConcurrency(request.filePaths, PREVIEW_CONCURRENCY, async (filePath) => {
       const currentName = path.basename(filePath);
       const currentDirectory = path.dirname(filePath);
-      const parsed = parseMediaName(currentName);
+      const parsed = await addVideoDetails(parseMediaName(currentName), filePath);
       const effectiveParsed = applyManualTitleOverride(parsed, request.options.manualTitle);
       const explicitSeriesMatch = request.options.explicitSeriesMatches?.[filePath];
       const useExplicitMatch =
@@ -152,6 +153,35 @@ function buildTargetName(
   }
 
   return `${displayTitle}${extension}`;
+}
+
+// A movie's resolution comes from the video itself when FolderBot can read it, so a 4K copy is
+// named 2160p even when its release name left that out. Codec and HDR/Dolby Vision tags from the
+// name are kept, and filled in from the video when the name has none.
+async function addVideoDetails(parsed: RenamePreview["parsed"], filePath: string): Promise<RenamePreview["parsed"]> {
+  if (parsed.kind !== "movie") {
+    return parsed;
+  }
+
+  const probe = await probeVideo(filePath);
+  if (!probe) {
+    return parsed;
+  }
+
+  const videoTags = [...(parsed.videoTags ?? [])];
+  if (probe.hdr && !videoTags.some((tag) => tag.startsWith("HDR"))) {
+    videoTags.unshift("HDR");
+  }
+  if (probe.dolbyVision && !videoTags.includes("DV")) {
+    videoTags.push("DV");
+  }
+
+  return {
+    ...parsed,
+    resolution: probe.resolution,
+    videoCodecTag: parsed.videoCodecTag ?? probe.codec,
+    videoTags
+  };
 }
 
 // Local fallback metadata keeps the app usable even when online lookups fail.
